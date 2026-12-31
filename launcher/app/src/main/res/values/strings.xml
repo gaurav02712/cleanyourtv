@@ -58,6 +58,9 @@
     <string name="wallpaper_none">None</string>
     <string name="wallpaper_applied">Wallpaper changed</string>
     <string name="wallpaper_theme_default">Theme default</string>
+    <string name="greeting_name_label" translatable="false">Greeting name</string>
+    <string name="greeting_name_state" translatable="false">Greeting name: %1$s</string>
+    <string name="greeting_name_random" translatable="false">Random (%1$s)</string>
     <string name="animations_state">Animations: %1$s</string>
     <string name="advanced_effects">Advanced effects</string>
     <string name="advanced_effects_state">Advanced effects: %1$s</string>

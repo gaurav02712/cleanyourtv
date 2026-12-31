@@ -9,7 +9,10 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputType;
+import android.text.TextUtils;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
@@ -35,6 +38,8 @@ public final class LauncherSettingsActivity extends Activity {
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
+    private TextView greetingChoice;
+    private String defaultGreetingCsv = "";
     private TextView animationsChoice;
     private TextView advancedChoice;
     private TextView followThemeChoice;
@@ -125,6 +130,10 @@ public final class LauncherSettingsActivity extends Activity {
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
+        defaultGreetingCsv = getResources().getString(R.string.greeting_name).trim();
+        greetingChoice = findViewById(R.id.greetingChoice);
+        greetingChoice.setVisibility(View.VISIBLE);
+        greetingChoice.setOnClickListener(v -> showGreetingPicker());
         animationsChoice = findViewById(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
             animations = !animations;
@@ -157,7 +166,8 @@ public final class LauncherSettingsActivity extends Activity {
             if (!hasOnTvChoices()) return;
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                     .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
-                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY).commit();
+                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY)
+                    .remove(Config.GREETING_NAME_KEY).remove(OpenOnStart.KEY).commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
@@ -216,6 +226,64 @@ public final class LauncherSettingsActivity extends Activity {
                     refresh();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * Allows either picking from the preset options OR typing any CSV of names (rotates randomly),
+     * a single name (shows that name), or leaving it empty (no greeting name).
+     */
+    private void showGreetingPicker() {
+        String stored = choices.getString(Config.GREETING_NAME_KEY, null);
+        String currentCsv = "none".equals(stored) ? ""
+                : (stored != null && !"random".equals(stored)) ? stored
+                : defaultGreetingCsv;
+
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int padH = Math.round(24 * d);
+        int padV = Math.round(12 * d);
+        box.setPadding(padH, padV, padH, padV);
+
+        TextView hint = new TextView(this);
+        hint.setText("Enter comma-separated names to rotate randomly (e.g. Namish, Ayansh, Pandey Ji), one name to show only that name, or leave blank for none:");
+        hint.setTextSize(14f);
+        box.addView(hint);
+
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setHint(defaultGreetingCsv);
+        input.setText(currentCsv);
+        input.setSelection(currentCsv.length());
+        box.addView(input);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.greeting_name_label)
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    String entered = input.getText().toString().trim();
+                    if (entered.isEmpty()) {
+                        choices.edit().putString(Config.GREETING_NAME_KEY, "none").apply();
+                    } else if (entered.equals(defaultGreetingCsv)) {
+                        choices.edit().remove(Config.GREETING_NAME_KEY).apply();
+                    } else {
+                        choices.edit().putString(Config.GREETING_NAME_KEY, entered).apply();
+                    }
+                    changed();
+                    refresh();
+                })
+                .setNeutralButton(R.string.wallpaper_theme_default, (dialog, which) -> {
+                    choices.edit().remove(Config.GREETING_NAME_KEY).apply();
+                    changed();
+                    refresh();
+                })
+                .setNegativeButton(R.string.wallpaper_none, (dialog, which) -> {
+                    choices.edit().putString(Config.GREETING_NAME_KEY, "none").apply();
+                    changed();
+                    refresh();
+                })
                 .show();
     }
 
@@ -316,6 +384,15 @@ public final class LauncherSettingsActivity extends Activity {
                 "none".equals(wallpaperCurrent) ? getString(R.string.wallpaper_none)
                         : wallpaperCurrent != null ? wallpaperCurrent
                         : getString(R.string.wallpaper_theme_default)));
+        String gCurrent = choices.getString(Config.GREETING_NAME_KEY, null);
+        String activeCsv = "none".equals(gCurrent) ? ""
+                : (gCurrent != null && !"random".equals(gCurrent)) ? gCurrent
+                : defaultGreetingCsv;
+        List<String> parsedNames = Config.parseGreetingNames(activeCsv);
+        String gLabel = parsedNames.isEmpty() ? getString(R.string.wallpaper_none)
+                : parsedNames.size() > 1 ? getString(R.string.greeting_name_random, TextUtils.join(" / ", parsedNames))
+                : parsedNames.get(0);
+        greetingChoice.setText(getString(R.string.greeting_name_state, gLabel));
         openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
         followThemeChoice.setSelected(!hasOnTvChoices());
     }
@@ -324,7 +401,8 @@ public final class LauncherSettingsActivity extends Activity {
         return choices.contains("columns") || choices.contains(Config.ROWS_BELOW_DOCK_KEY)
                 || choices.contains("animations") || choices.contains("advanced_effects")
                 || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(Config.DOCK_OPACITY_KEY)
-                || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY);
+                || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(Config.GREETING_NAME_KEY)
+                || choices.contains(OpenOnStart.KEY);
     }
 
     private void open(Intent intent) {
